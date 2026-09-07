@@ -1,0 +1,142 @@
+; Squiggly Purge - RepRapFirmware port (targets RRF 3.5+)
+; Draws a sinusoidal purge/prime line before a print. Port of the Klipper
+; SQUIGGLY_PURGE macro (see ../Macro/squiggly_purge.cfg in this repo).
+;
+; Install to your Duet's SD card as 0:/macros/squiggly_purge.g and call it
+; by that full path - relative macro path resolution varies across RRF
+; versions/installs, so always use the full path:
+;
+;   M98 P"0:/macros/squiggly_purge.g" B10:10:150:150 T10 A5.0
+;
+; Parameters (all single uppercase letters; P and R are reserved by RRF
+; and cannot be used):
+;
+; Letter  Klipper equivalent   Meaning                              Default
+; S       STEPS                steps per period                    16
+; T       PERIODS              number of periods                   10
+; A       AMPLITUDE            waveform amplitude, mm               5.0
+; L       PERIOD_LENGTH        length of one period, mm             5.0
+; U       PURGE_LENGTH         filament length to purge, mm         100.0 (must be > 0)
+; F       FLOWRATE             target flow rate, mm^3/s             10.0
+; H       LINE_HEIGHT          line height, mm                      0.6
+; Q       SQUISH_FACTOR        squish factor, (0,1]                 0.8
+; W       LINE_WIDTH           present => solver mode                (no default)
+; E       UNRETRACT_LENGTH     pre-purge unretract, mm               5.0
+; D       LINE_DIRECTION       0 = X, 1 = Y                          0
+; M       LINE_MARGIN          adaptive-mode margin, mm              10.0
+; J       ADAPTIVE_MODE        0/1                                   1
+; X       ADAPTIVE_X_OFFSET    adaptive mode X offset, mm            0.0
+; Y       ADAPTIVE_Y_OFFSET    adaptive mode Y offset, mm            0.0
+; V       VERBOSE              0/1                                   1
+; I       START_X              fixed/base start X, mm                5.0
+; K       START_Y              fixed/base start Y, mm                3.5
+; B       SIZE                 explicit bed bounds x0:y0:x1:y1       (no default)
+; C       MAX_CROSS_SECTION    max extrusion cross-section, mm^2     required if W set,
+;                                                                    else 5.0
+;
+; Caveats:
+; - MAX_CROSS_SECTION (C) has no RRF-derived source or firmware-enforced
+;   cap. The 5.0 mm^2 legacy default is NOT a port of Klipper's per-nozzle
+;   fallback (4 * nozzle_diameter^2, e.g. 0.64 mm^2 for a 0.4mm nozzle) and
+;   is considerably more permissive. Set C to match your own hotend limits.
+; - Adaptive positioning (job.build.objects) is capped at 20 entries on
+;   Duet 2, 40 on Duet 3, and is only populated while a job with M486
+;   object labels is loaded and active. This macro is meant to run only
+;   from a print's start G-code; run any other way, it silently falls
+;   back to SIZE/fixed positioning.
+; - Computed positions and the waveform path are NOT validated against
+;   axis travel limits beyond the amplitude check below. Callers are
+;   responsible for sane I/K/L/T/A combinations for their bed size.
+; - This macro assumes RRF's cos() takes radians (matching how TAU is
+;   used below, and matching Klipper/Python's math.cos). THIS IS
+;   UNVERIFIED - CONFIRM ON REAL HARDWARE BEFORE RELYING ON THIS MACRO.
+;   If cos() instead takes degrees, convert every angle with
+;   `* (180 / PI)` before passing it to cos().
+
+var TAU = 6.28318
+var PI = 3.14159
+
+var steps = 16
+if exists(param.S)
+    set var.steps = param.S
+
+var periods = 10
+if exists(param.T)
+    set var.periods = param.T
+
+var amplitude = 5.0
+if exists(param.A)
+    set var.amplitude = param.A
+
+var periodLength = 5.0
+if exists(param.L)
+    set var.periodLength = param.L
+
+var purgeLength = 100.0
+if exists(param.U)
+    set var.purgeLength = param.U
+
+var flowrate = 10.0
+if exists(param.F)
+    set var.flowrate = param.F
+
+var lineHeight = 0.6
+if exists(param.H)
+    set var.lineHeight = param.H
+
+var squishFactor = 0.8
+if exists(param.Q)
+    set var.squishFactor = param.Q
+
+var solverMode = exists(param.W)
+var lineWidthTarget = 0.0
+if solverMode
+    set var.lineWidthTarget = param.W
+
+var unretractLength = 5.0
+if exists(param.E)
+    set var.unretractLength = param.E
+
+var direction = 0
+if exists(param.D)
+    set var.direction = param.D
+
+var margin = 10.0
+if exists(param.M)
+    set var.margin = param.M
+
+var adaptiveMode = 1
+if exists(param.J)
+    set var.adaptiveMode = param.J
+
+var adaptiveXOffset = 0.0
+if exists(param.X)
+    set var.adaptiveXOffset = param.X
+
+var adaptiveYOffset = 0.0
+if exists(param.Y)
+    set var.adaptiveYOffset = param.Y
+
+var verbose = 1
+if exists(param.V)
+    set var.verbose = param.V
+
+var startX = 5.0
+if exists(param.I)
+    set var.startX = param.I
+
+var startY = 3.5
+if exists(param.K)
+    set var.startY = param.K
+
+var explicitSize = exists(param.B)
+
+var maxCrossSection = 5.0
+if solverMode
+    if exists(param.C)
+        set var.maxCrossSection = param.C
+    else
+        set var.maxCrossSection = 0.0
+else
+    if exists(param.C)
+        set var.maxCrossSection = param.C
