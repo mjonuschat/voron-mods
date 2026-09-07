@@ -91,11 +91,20 @@ RRF macro parameters are single uppercase letters rather than Klipper's
 descriptive names — see the parameter legend and full usage notes in the
 comment header at the top of `Macro/squiggly_purge.g`.
 
-**Before relying on this macro:** its header comment flags one
-unverified assumption (whether RRF's `cos()` takes radians or degrees)
-that could not be confirmed without access to real RRF hardware during
-development. Run the macro once in each mode below and confirm the
-purge line actually looks sinusoidal before using it for real prints:
+RRF's `cos()`, `sin()` and `tan()` take radians — see
+[the RRF meta G-code reference](https://docs.duet3d.com/en/User_manual/Reference/Gcode_meta_commands),
+which matches the TAU-based angles this port uses and the `math.cos`
+semantics of the Klipper original.
+
+One deliberate behaviour difference: where the Klipper macro silently
+falls back to fixed positioning when a slicer passes a dummy `0_0_0_0`
+`SIZE`, the RRF port aborts on a degenerate `B` value (any non-increasing
+bounds, e.g. `B0:0:0:0`). Omit `B` entirely rather than passing a dummy
+bounding box.
+
+**Smoke-testing on your printer:** the port has not been run on real RRF
+hardware. Run it once in each mode below before using it for real
+prints:
 
 - Legacy mode with defaults: `M98 P"0:/macros/squiggly_purge.g"`
 - Solver mode: `M98 P"0:/macros/squiggly_purge.g" W0.6 C5.0`
@@ -108,6 +117,6 @@ purge line actually looks sinusoidal before using it for real prints:
   OrcaSlicer all support this) and confirm the purge line lands near
   the print area.
 
-If the waveform looks wrong (a flat line, or amplitude clipped
-immediately), the `cos()` unit assumption is the first thing to check —
-see the header comment for the one-line fix.
+Check the reported line width and period count in the console output
+against what actually lands on the bed, and confirm the line clears your
+print area in adaptive mode.
