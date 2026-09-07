@@ -193,3 +193,114 @@ if explicitSize
         abort "SQUIGGLY_PURGE: SIZE (B) x1 (" ^ param.B[2] ^ ") must be greater than x0 (" ^ param.B[0] ^ ")"
     if param.B[3] <= param.B[1]
         abort "SQUIGGLY_PURGE: SIZE (B) y1 (" ^ param.B[3] ^ ") must be greater than y0 (" ^ param.B[1] ^ ")"
+
+; --- Bounds for adaptive positioning ---
+var xMin = null
+var xMax = null
+var yMin = null
+var yMax = null
+
+if explicitSize
+    set var.xMin = param.B[0]
+    set var.yMin = param.B[1]
+    set var.xMax = param.B[2]
+    set var.yMax = param.B[3]
+else
+    if job.build != null
+        if job.build.objects != null
+            var i = 0
+            while i < #job.build.objects
+                var obj = job.build.objects[i]
+                if obj != null
+                    if obj.x != null
+                        var jx = 0
+                        while jx < #obj.x
+                            if obj.x[jx] != null
+                                if xMin == null
+                                    set var.xMin = obj.x[jx]
+                                else
+                                    set var.xMin = min(xMin, obj.x[jx])
+                                if xMax == null
+                                    set var.xMax = obj.x[jx]
+                                else
+                                    set var.xMax = max(xMax, obj.x[jx])
+                            set var.jx = jx + 1
+                    if obj.y != null
+                        var jy = 0
+                        while jy < #obj.y
+                            if obj.y[jy] != null
+                                if yMin == null
+                                    set var.yMin = obj.y[jy]
+                                else
+                                    set var.yMin = min(yMin, obj.y[jy])
+                                if yMax == null
+                                    set var.yMax = obj.y[jy]
+                                else
+                                    set var.yMax = max(yMax, obj.y[jy])
+                            set var.jy = jy + 1
+                set var.i = i + 1
+
+var coordinatesFound = xMin != null && xMax != null && yMin != null && yMax != null
+
+; --- Fixed/base position and center ---
+var primeX = startX
+var primeY = startY
+var centerX = move.axes[0].max / 2
+var centerY = move.axes[1].max / 2
+
+var offsetX = 0.0
+var offsetY = 0.0
+if direction == 0
+    set var.offsetY = amplitude / 2
+else
+    set var.offsetX = amplitude / 2
+
+; --- Adaptive positioning (only when bounds were found and ADAPTIVE_MODE=1) ---
+if coordinatesFound
+    if adaptiveMode == 1
+        if (primeX > centerX && xMax < centerX) || (primeX < centerX && xMin > centerX)
+            set var.primeX = 2 * centerX - primeX
+        if (primeY > centerY && yMax < centerY) || (primeY < centerY && yMin > centerY)
+            set var.primeY = 2 * centerY - primeY
+
+        var loX = xMin - margin - offsetX
+        var hiX = xMax + margin + offsetX
+        if primeX < loX
+            set var.primeX = loX
+        if primeX > hiX
+            set var.primeX = hiX
+
+        var loY = yMin - margin - offsetY
+        var hiY = yMax + margin + offsetY
+        if primeY < loY
+            set var.primeY = loY
+        if primeY > hiY
+            set var.primeY = hiY
+
+        set var.primeX = primeX + adaptiveXOffset
+        set var.primeY = primeY + adaptiveYOffset
+
+        if primeX < move.axes[0].min
+            set var.primeX = move.axes[0].min
+        if primeY < move.axes[1].min
+            set var.primeY = move.axes[1].min
+
+        if direction == 0
+            if primeX > move.axes[0].max
+                set var.primeX = move.axes[0].max
+            if primeY > move.axes[1].max - amplitude
+                set var.primeY = move.axes[1].max - amplitude
+        else
+            if primeX > move.axes[0].max - amplitude
+                set var.primeX = move.axes[0].max - amplitude
+            if primeY > move.axes[1].max
+                set var.primeY = move.axes[1].max
+
+; --- Travel direction sign (mirrors Klipper's prime_line_way) ---
+var primeWay = 1
+if direction == 0
+    if primeX > centerX
+        set var.primeWay = -1
+else
+    if primeY > centerY
+        set var.primeWay = -1
