@@ -304,3 +304,78 @@ if direction == 0
 else
     if primeY > centerY
         set var.primeWay = -1
+
+; --- Effective nozzle gap ---
+var effectiveHeight = lineHeight
+if solverMode
+    set var.effectiveHeight = lineHeight * squishFactor
+
+; --- LINE_WIDTH solver mode ---
+if solverMode
+    var solverWidthLimit = 0.98 * maxCrossSection / effectiveHeight
+    if lineWidthTarget > solverWidthLimit
+        if verbose == 1
+            echo "SQUIGGLY_PURGE: LINE_WIDTH exceeds what MAX_CROSS_SECTION allows at this nozzle gap; clamping the width and extending the line to keep the purge volume."
+        set var.lineWidthTarget = solverWidthLimit
+    if (effectiveHeight / lineWidthTarget) >= 0.73
+        abort "SQUIGGLY_PURGE: LINE_WIDTH is too narrow for this nozzle gap (height/width must stay below 0.75). Increase LINE_WIDTH, decrease LINE_HEIGHT, or raise MAX_CROSS_SECTION."
+
+    ; Estimate the arc length of a single fresh period
+    var oneLen = 0.0
+    var oneCurY = 0.0
+    var oneStep = 1
+    while oneStep <= steps
+        var oneAngle = oneStep / steps * TAU
+        var oneDistYRaw = amplitude * (0.5 - 0.5 * cos(oneAngle))
+        var oneDistY = oneDistYRaw
+        if oneDistY < 0.0
+            set var.oneDistY = 0.0
+        if oneDistY > amplitude
+            set var.oneDistY = amplitude
+        var oneRelX = periodLength / steps
+        var oneRelY = oneDistY - oneCurY
+        set var.oneLen = oneLen + sqrt(oneRelX * oneRelX + oneRelY * oneRelY)
+        set var.oneCurY = oneDistY
+        set var.oneStep = oneStep + 1
+
+    var targetCrossSection = lineWidthTarget * effectiveHeight
+    var requiredLength = (purgeLength * filamentArea) / targetCrossSection
+    ; ceil() is less independently confirmed than floor()/sin()/cos()/sqrt()
+    ; for RRF's expression language (see design spec's function-verification
+    ; caveat). If ceil() turns out not to exist on target hardware, replace
+    ; this line with the floor()-only equivalent: -floor(-(requiredLength / oneLen))
+    var periodsNeeded = ceil(requiredLength / oneLen)
+    if periodsNeeded < 1
+        set var.periodsNeeded = 1
+
+    var travelSpace = 0.0
+    if direction == 0
+        if primeWay == 1
+            set var.travelSpace = move.axes[0].max - primeX
+        else
+            set var.travelSpace = primeX
+    else
+        if primeWay == 1
+            set var.travelSpace = move.axes[1].max - primeY
+        else
+            set var.travelSpace = primeY
+
+    var periodsCap = floor(travelSpace / periodLength)
+    var capReason = "available bed space"
+    if exists(param.T)
+        if periods < periodsCap
+            set var.periodsCap = periods
+            set var.capReason = "the PERIODS parameter"
+
+    if periodsCap < 1
+        abort "SQUIGGLY_PURGE: not enough room for a single period between the start position and the edge of the bed."
+
+    set var.periods = min(periodsNeeded, periodsCap)
+    if periods < periodsNeeded
+        var cappedPurge = (targetCrossSection * periods * oneLen) / filamentArea
+        if verbose == 1
+            echo "SQUIGGLY_PURGE: " ^ capReason ^ " limits the line to " ^ periods ^ " periods; reducing purge accordingly."
+        set var.purgeLength = cappedPurge
+
+    if steps * periods > 2000
+        abort "SQUIGGLY_PURGE: STEPS * PERIODS after solver adjustment exceeds the maximum of 2000 (got " ^ steps ^ " * " ^ periods ^ " = " ^ (steps * periods) ^ ")"
