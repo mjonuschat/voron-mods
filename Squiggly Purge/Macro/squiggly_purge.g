@@ -140,3 +140,56 @@ if solverMode
 else
     if exists(param.C)
         set var.maxCrossSection = param.C
+
+; --- Input validation ---
+if steps < 1
+    abort "SQUIGGLY_PURGE: STEPS (S) must be >= 1 (got " ^ steps ^ ")"
+if periods < 1
+    abort "SQUIGGLY_PURGE: PERIODS (T) must be >= 1 (got " ^ periods ^ ")"
+if squishFactor <= 0.0
+    abort "SQUIGGLY_PURGE: SQUISH_FACTOR (Q) must be greater than 0 and at most 1 (got " ^ squishFactor ^ ")"
+if squishFactor > 1.0
+    abort "SQUIGGLY_PURGE: SQUISH_FACTOR (Q) must be greater than 0 and at most 1 (got " ^ squishFactor ^ ")"
+if solverMode
+    if lineWidthTarget <= 0.0
+        abort "SQUIGGLY_PURGE: LINE_WIDTH (W) must be greater than 0 (got " ^ lineWidthTarget ^ ")"
+if amplitude < 0.0
+    abort "SQUIGGLY_PURGE: AMPLITUDE (A) must be >= 0 (got " ^ amplitude ^ ")"
+if direction == 0
+    if amplitude > move.axes[1].max - move.axes[1].min
+        abort "SQUIGGLY_PURGE: AMPLITUDE (A) of " ^ amplitude ^ " exceeds the Y-axis travel span"
+if direction == 1
+    if amplitude > move.axes[0].max - move.axes[0].min
+        abort "SQUIGGLY_PURGE: AMPLITUDE (A) of " ^ amplitude ^ " exceeds the X-axis travel span"
+if direction != 0
+    if direction != 1
+        abort "SQUIGGLY_PURGE: LINE_DIRECTION (D) must be 0 (X) or 1 (Y), got " ^ direction
+if lineHeight <= 0.0
+    abort "SQUIGGLY_PURGE: LINE_HEIGHT (H) must be greater than 0 (got " ^ lineHeight ^ ")"
+if periodLength <= 0.0
+    abort "SQUIGGLY_PURGE: PERIOD_LENGTH (L) must be greater than 0 (got " ^ periodLength ^ ")"
+if purgeLength <= 0.0
+    abort "SQUIGGLY_PURGE: PURGE_LENGTH (U) must be greater than 0 (got " ^ purgeLength ^ ")"
+if flowrate <= 0.0
+    abort "SQUIGGLY_PURGE: FLOWRATE (F) must be greater than 0 (got " ^ flowrate ^ ")"
+if solverMode
+    if !exists(param.C)
+        abort "SQUIGGLY_PURGE: MAX_CROSS_SECTION (C) is required when LINE_WIDTH (W) is set"
+if maxCrossSection <= 0.0
+    abort "SQUIGGLY_PURGE: MAX_CROSS_SECTION (C) must be greater than 0 (got " ^ maxCrossSection ^ ")"
+
+var filamentDiameter = move.extruders[0].filamentDiameter
+if filamentDiameter <= 0.0
+    abort "SQUIGGLY_PURGE: extruder filament diameter must be greater than 0 (got " ^ filamentDiameter ^ ")"
+var filamentArea = PI * (filamentDiameter / 2) * (filamentDiameter / 2)
+
+if steps * periods > 2000
+    abort "SQUIGGLY_PURGE: STEPS * PERIODS exceeds the maximum of 2000 (got " ^ steps ^ " * " ^ periods ^ " = " ^ (steps * periods) ^ ")"
+
+if explicitSize
+    if #param.B != 4
+        abort "SQUIGGLY_PURGE: SIZE (B) must have exactly 4 values (x0:y0:x1:y1), got " ^ #param.B
+    if param.B[2] <= param.B[0]
+        abort "SQUIGGLY_PURGE: SIZE (B) x1 (" ^ param.B[2] ^ ") must be greater than x0 (" ^ param.B[0] ^ ")"
+    if param.B[3] <= param.B[1]
+        abort "SQUIGGLY_PURGE: SIZE (B) y1 (" ^ param.B[3] ^ ") must be greater than y0 (" ^ param.B[1] ^ ")"
