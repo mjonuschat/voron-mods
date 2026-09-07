@@ -14,8 +14,10 @@ from harness import (
 
 # Reference values, derived from the macro's own math with default params:
 # filament area = 3.14159 * 0.875^2 = 2.405280 mm^2
-# discrete path length: 115.068 mm total over 10 default periods (per-period arc
-# drifts 11.4787-11.5725 mm; see the solver-mode reference notes further down)
+# discrete path length: 114.787 mm total over 10 default periods. Refreshed
+# after 4ee68e7 added a [0, AMPLITUDE] clamp on the Taylor-series cosine's
+# dist_y, which slightly shortens the discrete path vs. the unclamped value
+# these reference numbers were originally derived from.
 
 
 def test_default_invocation_geometry():
@@ -23,9 +25,9 @@ def test_default_invocation_geometry():
     moves = extrusion_moves(gcode)
     assert len(moves) == 160  # PERIODS=10 x STEPS=16
     assert math.isclose(total_e(gcode), 100.0, abs_tol=1e-6)
-    assert math.isclose(path_length(gcode), 115.068, abs_tol=0.01)
-    # width = 240.528 / (0.6 * 115.068) = 3.4839 -> F = 10/(0.6*3.4839)*60
-    assert math.isclose(moves[0][3], 286.99, abs_tol=0.5)
+    assert math.isclose(path_length(gcode), 114.787, abs_tol=0.01)
+    # width = 240.528 / (0.6 * 114.787) = 3.4923 -> F = 10/(0.6*3.4923)*60
+    assert math.isclose(moves[0][3], 286.34, abs_tol=0.5)
 
 
 def test_default_invocation_squish_z():
@@ -42,14 +44,15 @@ def test_start_position_and_direction():
 
 def test_max_cs_correction_reduces_purge():
     # Same invocation as before: correction clamps purge to
-    # 0.98 * 0.64 * 146.165 / 2.40528 = 38.11 mm of filament, and with the
-    # relaxed 0.75 threshold the corrected line (h/w = 0.574) now prints.
+    # 0.98 * 0.64 * 146.003 / 2.40528 = 38.07 mm of filament (refreshed for
+    # the post-4ee68e7 clamped path length, see module docstring above), and
+    # with the relaxed 0.75 threshold the corrected line still prints.
     printer = default_printer(max_cross_section="0.64")
     gcode, msgs = render(
         {"PURGE_LENGTH": 50, "LINE_HEIGHT": 0.6, "PERIOD_LENGTH": 10, "PERIODS": 10},
         printer,
     )
-    assert math.isclose(total_e(gcode), 38.11, abs_tol=0.01)
+    assert math.isclose(total_e(gcode), 38.07, abs_tol=0.01)
     assert any("Corrected the prime_line_purge_distance" in m for m in msgs)
 
 
@@ -58,7 +61,7 @@ def test_wide_flat_line_passes_ratio_check():
         {"PURGE_LENGTH": 50, "LINE_HEIGHT": 0.6, "PERIOD_LENGTH": 10, "PERIODS": 10}
     )
     assert math.isclose(total_e(gcode), 50.0, abs_tol=1e-6)
-    assert math.isclose(path_length(gcode), 146.165, abs_tol=0.01)
+    assert math.isclose(path_length(gcode), 146.003, abs_tol=0.01)
 
 
 def test_missing_max_cs_falls_back_to_klipper_default():
