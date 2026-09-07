@@ -76,3 +76,38 @@ When `ADAPTIVE_MODE=1`, the macro positions the purge line near the print area u
 The line is mirrored across the bed center when the print area is on the opposite side, and clamped to stay within bed boundaries.
 
 `ADAPTIVE_X_OFFSET` and `ADAPTIVE_Y_OFFSET` nudge the computed adaptive position, only when adaptive coordinates were found. The result is clamped to the toolhead limits, with room reserved for the amplitude.
+
+## RepRapFirmware
+
+A functionally-equivalent port is available for RepRapFirmware 3.5+ at
+`Macro/squiggly_purge.g`. Install it to your Duet's SD card as
+`0:/macros/squiggly_purge.g` and call it from your slicer's start G-code:
+
+```
+M98 P"0:/macros/squiggly_purge.g" B10:10:150:150 T10 A5.0
+```
+
+RRF macro parameters are single uppercase letters rather than Klipper's
+descriptive names — see the parameter legend and full usage notes in the
+comment header at the top of `Macro/squiggly_purge.g`.
+
+**Before relying on this macro:** its header comment flags one
+unverified assumption (whether RRF's `cos()` takes radians or degrees)
+that could not be confirmed without access to real RRF hardware during
+development. Run the macro once in each mode below and confirm the
+purge line actually looks sinusoidal before using it for real prints:
+
+- Legacy mode with defaults: `M98 P"0:/macros/squiggly_purge.g"`
+- Solver mode: `M98 P"0:/macros/squiggly_purge.g" W0.6 C5.0`
+- Solver mode without `C` (should abort with a clear message):
+  `M98 P"0:/macros/squiggly_purge.g" W0.6`
+- Fixed positioning: `M98 P"0:/macros/squiggly_purge.g" I20 K20`
+- `SIZE`-based positioning: `M98 P"0:/macros/squiggly_purge.g" B10:10:150:150`
+- Adaptive positioning: slice a multi-object plate with M486 object
+  labels enabled in your slicer profile (PrusaSlicer/SuperSlicer/
+  OrcaSlicer all support this) and confirm the purge line lands near
+  the print area.
+
+If the waveform looks wrong (a flat line, or amplitude clipped
+immediately), the `cos()` unit assumption is the first thing to check —
+see the header comment for the one-line fix.
