@@ -379,3 +379,52 @@ if solverMode
 
     if steps * periods > 2000
         abort "SQUIGGLY_PURGE: STEPS * PERIODS after solver adjustment exceeds the maximum of 2000 (got " ^ steps ^ " * " ^ periods ^ " = " ^ (steps * periods) ^ ")"
+
+; --- Pass 1: total path length ---
+var totalLen = 0.0
+var curY = 0.0
+var s = 1
+while s <= steps * periods
+    var angle = s / steps * TAU
+    var distYRaw = amplitude * (0.5 - 0.5 * cos(angle))
+    var distY = distYRaw
+    if distY < 0.0
+        set var.distY = 0.0
+    if distY > amplitude
+        set var.distY = amplitude
+    var relX = periodLength / steps
+    var relY = distY - curY
+    set var.totalLen = totalLen + sqrt(relX * relX + relY * relY)
+    set var.curY = distY
+    set var.s = s + 1
+
+; --- Sizing ---
+var purgeVolume = purgeLength * filamentArea
+var lineWidth = purgeVolume / (effectiveHeight * totalLen)
+
+var crossSectionCorrected = false
+if (effectiveHeight * lineWidth) > maxCrossSection
+    if verbose == 1
+        echo "SQUIGGLY_PURGE: the requested purge length is too high and will exceed MAX_CROSS_SECTION."
+    set var.purgeLength = 0.98 * (maxCrossSection * totalLen) / filamentArea
+    set var.purgeVolume = purgeLength * filamentArea
+    set var.lineWidth = purgeVolume / (effectiveHeight * totalLen)
+    set var.crossSectionCorrected = true
+    if verbose == 1
+        echo "SQUIGGLY_PURGE: corrected the purge length to " ^ purgeLength ^ " mm"
+
+if (effectiveHeight / lineWidth) >= 0.75
+    if solverMode
+        abort "SQUIGGLY_PURGE: the solved line is too narrow at this nozzle gap - the purge volume is too small for even one period at this width. Increase PURGE_LENGTH, decrease LINE_HEIGHT, or use a shorter PERIOD_LENGTH."
+    else
+        if crossSectionCorrected
+            abort "SQUIGGLY_PURGE: MAX_CROSS_SECTION limits the line width, which is too narrow for this line height. Decrease LINE_HEIGHT or raise MAX_CROSS_SECTION."
+        else
+            abort "SQUIGGLY_PURGE: the line is too tall and narrow to stick to the bed. Decrease LINE_HEIGHT, increase PURGE_LENGTH, or shorten the path (fewer PERIODS or a shorter PERIOD_LENGTH)."
+
+; --- Speed for the requested flow rate ---
+var speed = (flowrate / (effectiveHeight * lineWidth)) * 60
+
+if solverMode
+    if verbose == 1
+        echo "SQUIGGLY_PURGE: " ^ periods ^ " periods, " ^ totalLen ^ " mm path, " ^ lineWidth ^ " mm wide bead at " ^ effectiveHeight ^ " mm gap, purging " ^ purgeLength ^ " mm of filament."
