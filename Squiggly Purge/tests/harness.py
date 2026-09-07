@@ -33,6 +33,7 @@ def default_printer(max_cross_section="5.0", bed=(300.0, 300.0), z=10.0):
         extruder["max_extrude_cross_section"] = max_cross_section
     return NS({
         "toolhead": NS({
+            "axis_minimum": NS({"x": 0.0, "y": 0.0}),
             "axis_maximum": NS({"x": bed[0], "y": bed[1]}),
             "position": NS({"z": z}),
         }),
