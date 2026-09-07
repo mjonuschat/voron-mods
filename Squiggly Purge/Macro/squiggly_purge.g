@@ -428,3 +428,64 @@ var speed = (flowrate / (effectiveHeight * lineWidth)) * 60
 if solverMode
     if verbose == 1
         echo "SQUIGGLY_PURGE: " ^ periods ^ " periods, " ^ totalLen ^ " mm path, " ^ lineWidth ^ " mm wide bead at " ^ effectiveHeight ^ " mm gap, purging " ^ purgeLength ^ " mm of filament."
+
+; --- Setup ---
+G91
+M83
+if move.axes[2].machinePosition < 5
+    G1 Z5 F600
+
+; --- Move to start position ---
+G90
+G0 X{primeX} Y{primeY} F18000
+
+; --- Squish into the bed ---
+G1 Z{lineHeight * squishFactor} F600
+
+; --- Unretract / pressure advance priming ---
+G92 E0
+G1 E{unretractLength} F300
+
+; --- Pass 2: emit the waveform ---
+G92 E0
+G91
+var curY2 = 0.0
+var s2 = 1
+while s2 <= steps * periods
+    var angle2 = s2 / steps * TAU
+    var distY2Raw = amplitude * (0.5 - 0.5 * cos(angle2))
+    var distY2 = distY2Raw
+    if distY2 < 0.0
+        set var.distY2 = 0.0
+    if distY2 > amplitude
+        set var.distY2 = amplitude
+    var relX2 = periodLength / steps
+    var relY2 = distY2 - curY2
+    var eLen2 = sqrt(relX2 * relX2 + relY2 * relY2)
+    set var.curY2 = distY2
+    var eOut = eLen2 / totalLen * purgeLength
+    if direction == 0
+        G1 X{relX2 * primeWay} Y{relY2} E{eOut} F{speed}
+    else
+        G1 X{relY2} Y{relX2 * primeWay} E{eOut} F{speed}
+    set var.s2 = s2 + 1
+G90
+
+; --- Retract and Z-hop ---
+G92 E0
+G1 E-0.2 F2100
+G92 E0
+G91
+G1 Z3 F600
+G90
+
+; --- Small escape move so a slicer's own Z- move doesn't drag through the line ---
+G91
+if direction == 0
+    G1 X{5 * primeWay} Y5 F18000
+else
+    G1 X5 Y{5 * primeWay} F18000
+G90
+
+; --- Flush the queue so this sequence completes before the caller continues ---
+M400
