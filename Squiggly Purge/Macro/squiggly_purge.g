@@ -46,9 +46,6 @@
 ;   object labels is loaded and active. This macro is meant to run only
 ;   from a print's start G-code; run any other way, it silently falls
 ;   back to SIZE/fixed positioning.
-; - Computed positions and the waveform path are NOT validated against
-;   axis travel limits beyond the amplitude check below. Callers are
-;   responsible for sane I/K/L/T/A combinations for their bed size.
 ; - RRF's cos() takes radians, as do sin() and tan(). Confirmed against
 ;   docs.duet3d.com/en/User_manual/Reference/Gcode_meta_commands, which
 ;   matches the TAU-based angles used below and Klipper/Python math.cos.

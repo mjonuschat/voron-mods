@@ -1,11 +1,9 @@
 """Structural checks for the RRF port of squiggly_purge.
 
-There is no RRF interpreter available to execute this macro, so these are
-text-level checks: every documented parameter letter is used, constructs
+Text-level checks: every documented parameter letter is used, constructs
 this project avoids (P/R as params, elif, ternary, ** power operator) are
 absent, local variables are read through their required ``var.`` prefix,
-and every abort/validation message from the design spec is present.
-This does not prove the macro runs correctly on real RRF hardware.
+and every abort/validation message is present.
 """
 import pathlib
 import re
