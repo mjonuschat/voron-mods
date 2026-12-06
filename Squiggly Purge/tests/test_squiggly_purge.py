@@ -151,14 +151,15 @@ def test_line_width_periods_cap_honors_width_and_reduces_purge():
 
 
 def test_line_width_bed_space_caps_periods():
-    # 120 mm bed, start X=5 -> 115 mm of travel space -> 23 periods max;
+    # 120 mm bed, start X=5 -> 115 mm of travel space, minus the 5 mm exit
+    # move -> 22 periods max;
     # the solver wants ceil(50*2.40528/0.12/11.478695) = 88.
     printer = default_printer(bed=(120.0, 120.0))
     gcode, msgs = render(
         {"LINE_WIDTH": 0.5, "LINE_HEIGHT": 0.3, "PURGE_LENGTH": 50}, printer
     )
-    assert len(extrusion_moves(gcode)) == 23 * 16
-    assert math.isclose(total_e(gcode), 13.172, abs_tol=0.01)
+    assert len(extrusion_moves(gcode)) == 22 * 16
+    assert math.isclose(total_e(gcode), 12.599, abs_tol=0.01)
     assert any("reducing purge" in m and "bed space" in m for m in msgs)
 
 
@@ -199,3 +200,30 @@ def test_solver_clamps_width_to_max_cross_section():
     assert any("clamping the width" in m for m in msgs)
     width = 50 * 2.40528 / (0.48 * path_length(gcode))
     assert width <= 1.3067 + 1e-6
+
+
+def test_path_bounds_reject_start_below_axis_minimum():
+    with pytest.raises(RaiseError, match="outside the printer limits"):
+        render({"ADAPTIVE_MODE": 0, "START_Y": -1})
+
+
+def test_path_bounds_reject_exit_move_past_axis_maximum():
+    with pytest.raises(RaiseError, match="outside the printer limits"):
+        render({"ADAPTIVE_MODE": 0, "START_X": 10, "START_Y": 296})
+
+
+def test_path_bounds_reject_line_past_travel_edge():
+    printer = default_printer(bed=(100.0, 100.0))
+    with pytest.raises(RaiseError, match="outside the printer limits"):
+        render({"ADAPTIVE_MODE": 0, "START_X": 47, "START_Y": 10}, printer)
+
+
+def test_path_bounds_accept_line_that_fits():
+    printer = default_printer(bed=(100.0, 100.0))
+    gcode, _ = render({"ADAPTIVE_MODE": 0, "START_X": 45, "START_Y": 10}, printer)
+    assert len(extrusion_moves(gcode)) == 160
+
+
+def test_path_bounds_check_y_direction():
+    with pytest.raises(RaiseError, match="outside the printer limits"):
+        render({"LINE_DIRECTION": "Y", "ADAPTIVE_MODE": 0, "START_X": 296, "START_Y": 10})
