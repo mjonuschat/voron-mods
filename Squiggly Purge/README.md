@@ -58,13 +58,13 @@ The line width follows from `width = purge volume / (line height x path length)`
 
 Without `LINE_WIDTH`, the path is fixed (`PERIODS` x `PERIOD_LENGTH`) and the width is whatever the purge volume dictates. The macro aborts if height/width reaches 0.75 (the line would be too tall and narrow to stick).
 
-With `LINE_WIDTH`, the macro solves the same equation the other way: it computes how many periods are needed to lay the requested purge volume down at the requested width and uses that. `PERIODS` then acts as an upper bound, and the line never grows past the edge of the bed. When either cap limits the path, the width is honored and the purge volume is reduced instead (a console warning reports the reduction).
+With `LINE_WIDTH`, the macro picks the number of periods itself to match the requested width and purge volume. `PERIODS` then acts as an upper bound, and the line never grows past the edge of the bed (5 mm are kept free for the exit move). When either cap limits the path, the width is honored and the purge volume is reduced instead (a console warning reports the reduction).
 
 ```
 SQUIGGLY_PURGE LINE_WIDTH=0.8 LINE_HEIGHT=0.3 PURGE_LENGTH=15
 ```
 
-This draws a 0.8 mm wide, 0.3 mm high line and picks the period count itself (17 periods with the default 5 mm period length). In this mode the volume math uses the actual nozzle gap (`LINE_HEIGHT` x `SQUISH_FACTOR`), so the printed bead matches the requested width.
+This draws a 0.8 mm wide, 0.3 mm high line and picks the period count itself (17 periods with the default 5 mm period length). The printed bead then matches the requested width.
 
 ## Adaptive Mode
 
@@ -77,6 +77,10 @@ The line is mirrored across the bed center when the print area is on the opposit
 
 `ADAPTIVE_X_OFFSET` and `ADAPTIVE_Y_OFFSET` nudge the computed adaptive position, only when adaptive coordinates were found. The result is clamped to the toolhead limits, with room reserved for the amplitude.
 
+## Bounds Checking
+
+Before drawing, the macro checks that the whole path fits inside the printer's axis limits: the start position, the amplitude, the travel length and the 5 mm exit move that clears the toolhead from the line. This applies in every mode, including `ADAPTIVE_MODE=0` and explicit `START_X`/`START_Y` values. If the path would leave the bed, the macro aborts before moving and reports the start position, the X/Y range the line would cover and the printer limits. Move the start position, or reduce `PERIODS`, `PERIOD_LENGTH` or `AMPLITUDE`.
+
 ## RepRapFirmware
 
 A functionally-equivalent port is available for RepRapFirmware 3.5+ at
@@ -88,35 +92,11 @@ M98 P"0:/macros/squiggly_purge.g" B10:10:150:150 T10 A5.0
 ```
 
 RRF macro parameters are single uppercase letters rather than Klipper's
-descriptive names — see the parameter legend and full usage notes in the
+descriptive names. See the parameter legend and full usage notes in the
 comment header at the top of `Macro/squiggly_purge.g`.
-
-RRF's `cos()`, `sin()` and `tan()` take radians — see
-[the RRF meta G-code reference](https://docs.duet3d.com/en/User_manual/Reference/Gcode_meta_commands),
-which matches the TAU-based angles this port uses and the `math.cos`
-semantics of the Klipper original.
 
 One deliberate behaviour difference: where the Klipper macro silently
 falls back to fixed positioning when a slicer passes a dummy `0_0_0_0`
 `SIZE`, the RRF port aborts on a degenerate `B` value (any non-increasing
 bounds, e.g. `B0:0:0:0`). Omit `B` entirely rather than passing a dummy
 bounding box.
-
-**Smoke-testing on your printer:** the port has not been run on real RRF
-hardware. Run it once in each mode below before using it for real
-prints:
-
-- Legacy mode with defaults: `M98 P"0:/macros/squiggly_purge.g"`
-- Solver mode: `M98 P"0:/macros/squiggly_purge.g" W0.6 C5.0`
-- Solver mode without `C` (should abort with a clear message):
-  `M98 P"0:/macros/squiggly_purge.g" W0.6`
-- Fixed positioning: `M98 P"0:/macros/squiggly_purge.g" I20 K20`
-- `SIZE`-based positioning: `M98 P"0:/macros/squiggly_purge.g" B10:10:150:150`
-- Adaptive positioning: slice a multi-object plate with M486 object
-  labels enabled in your slicer profile (PrusaSlicer/SuperSlicer/
-  OrcaSlicer all support this) and confirm the purge line lands near
-  the print area.
-
-Check the reported line width and period count in the console output
-against what actually lands on the bed, and confirm the line clears your
-print area in adaptive mode.
