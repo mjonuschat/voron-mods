@@ -160,6 +160,7 @@ def test_expected_abort_messages_present():
         "filament diameter",
         "STEPS * PERIODS",
         "SIZE (B)",
+        "outside the printer limits",
     ]
     missing = [f for f in expected_fragments if f not in text]
     assert not missing, f"missing validation messages: {missing}"
@@ -201,3 +202,12 @@ def test_direction_specific_emission_axis_mapping():
         "direction 1 (Y) must put the waveform component (relY2) on X and "
         "the travel component (relX2*primeWay) on Y"
     )
+
+
+def test_exit_move_is_reserved_and_bounds_checked():
+    """The solver cap and the path bounds check must both account for the escape move."""
+    text = read_macro()
+    assert "(var.travelSpace - var.exitMove) / var.periodLength" in text
+    assert "var.primeWay * (var.periods * var.periodLength + var.exitMove)" in text
+    assert "outside the printer limits" in text
+    assert "X{var.exitMove * var.primeWay} Y{var.exitMove}" in text

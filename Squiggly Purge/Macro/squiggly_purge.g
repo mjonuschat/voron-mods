@@ -313,6 +313,9 @@ var effectiveHeight = var.lineHeight
 if var.solverMode
     set var.effectiveHeight = {var.lineHeight * var.squishFactor}
 
+; Length of the final move that clears the toolhead from the line (see the escape move below)
+var exitMove = 5.0
+
 ; --- LINE_WIDTH solver mode ---
 if var.solverMode
     var solverWidthLimit = {0.98 * var.maxCrossSection / var.effectiveHeight}
@@ -359,7 +362,7 @@ if var.solverMode
         else
             set var.travelSpace = var.primeY
 
-    var periodsCap = floor(var.travelSpace / var.periodLength)
+    var periodsCap = floor((var.travelSpace - var.exitMove) / var.periodLength)
     var capReason = "available bed space"
     if exists(param.T)
         if var.periods < var.periodsCap
@@ -378,6 +381,24 @@ if var.solverMode
 
     if {var.steps * var.periods} > 2000
         abort {"SQUIGGLY_PURGE: STEPS * PERIODS after the solver exceeds the maximum of 2000 (got " ^ var.steps ^ " * " ^ var.periods ^ " = " ^ (var.steps * var.periods) ^ ")"}
+
+; --- Verify the whole path, including the escape move, stays inside the axis limits ---
+var travelEnd = {var.primeWay * (var.periods * var.periodLength + var.exitMove)}
+var sideEnd = max(var.amplitude, var.exitMove)
+var pathXLo = var.primeX
+var pathXHi = var.primeX
+var pathYLo = var.primeY
+var pathYHi = var.primeY
+if var.direction == 0
+    set var.pathXLo = min(var.primeX, var.primeX + var.travelEnd)
+    set var.pathXHi = max(var.primeX, var.primeX + var.travelEnd)
+    set var.pathYHi = var.primeY + var.sideEnd
+else
+    set var.pathYLo = min(var.primeY, var.primeY + var.travelEnd)
+    set var.pathYHi = max(var.primeY, var.primeY + var.travelEnd)
+    set var.pathXHi = var.primeX + var.sideEnd
+if var.pathXLo < move.axes[0].min - 0.001 || var.pathXHi > move.axes[0].max + 0.001 || var.pathYLo < move.axes[1].min - 0.001 || var.pathYHi > move.axes[1].max + 0.001
+    abort {"SQUIGGLY_PURGE: the purge line starting at X" ^ var.primeX ^ " Y" ^ var.primeY ^ " would cover X" ^ var.pathXLo ^ ".." ^ var.pathXHi ^ ", Y" ^ var.pathYLo ^ ".." ^ var.pathYHi ^ " (including a " ^ var.exitMove ^ " mm escape move), outside the printer limits of X" ^ move.axes[0].min ^ ".." ^ move.axes[0].max ^ ", Y" ^ move.axes[1].min ^ ".." ^ move.axes[1].max ^ ". Adjust X/Y, or reduce T, L or A."}
 
 ; --- Pass 1: total path length ---
 var totalLen = 0.0
@@ -481,9 +502,9 @@ G90
 ; --- Small escape move so a slicer's own Z- move doesn't drag through the line ---
 G91
 if var.direction == 0
-    G1 X{5 * var.primeWay} Y5 F18000
+    G1 X{var.exitMove * var.primeWay} Y{var.exitMove} F18000
 else
-    G1 X5 Y{5 * var.primeWay} F18000
+    G1 X{var.exitMove} Y{var.exitMove * var.primeWay} F18000
 G90
 
 ; --- Flush the queue so this sequence completes before the caller continues ---
